@@ -13,36 +13,43 @@ import { KioskHeader } from '@/components/KioskHeader';
 import { BiometricFaceStep } from '@/components/BiometricFaceStep';
 import { BiometricFingerprintStep } from '@/components/BiometricFingerprintStep';
 import { useEmployeeSession } from '@/context/EmployeeSessionContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { translateBackendError } from '@/i18n/translations';
 import { kioskApi, KIOSK_DEVICE_ID } from '@/lib/api';
 import { FingerprintCapturePayload } from '@/types/kiosk';
 
 export default function BiometricLoginPage() {
   const router = useRouter();
   const { setCheckInSession, clearSession } = useEmployeeSession();
+  const { t } = useLanguage();
 
   const [faceImageBase64, setFaceImageBase64] = useState<string | null>(null);
   const [fingerprint, setFingerprint] =
     useState<FingerprintCapturePayload | null>(null);
 
   const [isVerifying, setIsVerifying] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rawErrorMsg, setRawErrorMsg] = useState<string | null>(null);
 
   const bothCaptured = Boolean(faceImageBase64 && fingerprint);
 
+  const errorMsg = rawErrorMsg
+    ? translateBackendError(rawErrorMsg, t, t.errGenericBiometric)
+    : null;
+
   const handleFaceCapture = (img: string) => {
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setFaceImageBase64(img);
   };
 
   const handleFaceReset = () => {
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setFaceImageBase64(null);
     setFingerprint(null);
   };
 
   const handleVerifyAndLogin = async () => {
     if (!faceImageBase64 || !fingerprint || isVerifying) return;
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setIsVerifying(true);
     clearSession();
 
@@ -57,10 +64,8 @@ export default function BiometricLoginPage() {
       setCheckInSession(result);
       router.push('/emotions');
     } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Biometric verification failed. Please retry.'
+      setRawErrorMsg(
+        err instanceof Error ? err.message : t.errGenericBiometric
       );
     } finally {
       setIsVerifying(false);
@@ -68,7 +73,7 @@ export default function BiometricLoginPage() {
   };
 
   const handleResetAll = () => {
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setFaceImageBase64(null);
     setFingerprint(null);
     clearSession();
@@ -82,15 +87,12 @@ export default function BiometricLoginPage() {
         <div className="mb-6 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D2E1F1] bg-[#EAF0F8] px-3 py-1 text-xs font-semibold text-[#142D52]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Dual-Factor Biometric Check-In
+            {t.loginBadge}
           </span>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#142D52] sm:text-3xl">
-            Verify Face &amp; Fingerprint to Clock In
+            {t.loginHeading}
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500">
-            No password required. Complete both biometric scans to mark attendance
-            and proceed to your Smile Score check-in.
-          </p>
+          <p className="mt-1.5 text-sm text-slate-500">{t.loginSubheading}</p>
         </div>
 
         {/* Dual-Factor Biometric Cards */}
@@ -105,11 +107,11 @@ export default function BiometricLoginPage() {
             isUnlocked={Boolean(faceImageBase64)}
             capturedFingerprint={fingerprint}
             onCapture={(payload) => {
-              setErrorMsg(null);
+              setRawErrorMsg(null);
               setFingerprint(payload);
             }}
             onReset={() => {
-              setErrorMsg(null);
+              setRawErrorMsg(null);
               setFingerprint(null);
             }}
           />
@@ -130,7 +132,7 @@ export default function BiometricLoginPage() {
               onClick={handleResetAll}
               className="shrink-0 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
             >
-              Reset Scans
+              {t.resetScans}
             </button>
           </div>
         )}
@@ -146,16 +148,16 @@ export default function BiometricLoginPage() {
             {isVerifying ? (
               <>
                 <RefreshCw className="h-4 w-4 animate-spin" />
-                Verifying Biometrics...
+                {t.verifyingBiometrics}
               </>
             ) : !bothCaptured ? (
               <>
                 <Lock className="h-4 w-4" />
-                Complete Step 1 &amp; Step 2 to Login
+                {t.completeBothSteps}
               </>
             ) : (
               <>
-                Verify &amp; Mark Attendance
+                {t.verifyAndLogin}
                 <ArrowRight className="h-4 w-4" />
               </>
             )}
@@ -168,15 +170,14 @@ export default function BiometricLoginPage() {
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 sm:w-auto"
             >
               <RefreshCw className="h-4 w-4" />
-              Start Over
+              {t.startOver}
             </button>
           )}
         </div>
       </main>
 
       <footer className="border-t border-slate-100 py-4 text-center text-xs text-slate-400">
-        Smile Score Employee Terminal &bull; Connected to User Backend (:8001) &amp;
-        Shared SQLite (WAL)
+        {t.footerText}
       </footer>
     </div>
   );

@@ -16,6 +16,7 @@ import {
   DEFAULT_USB_SCANNER_URL,
   kioskApi,
 } from '@/lib/api';
+import { useLanguage } from '@/context/LanguageContext';
 import { FingerprintCapturePayload } from '@/types/kiosk';
 
 interface BiometricFingerprintStepProps {
@@ -33,35 +34,53 @@ export function BiometricFingerprintStep({
   onCapture,
   onReset,
 }: BiometricFingerprintStepProps) {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [sdkUrl, setSdkUrl] = useState(DEFAULT_USB_SCANNER_URL);
   const [simSeed, setSimSeed] = useState('');
   const [isScanning, setIsScanning] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<
+    null | 'empty_payload' | 'bridge_unreachable' | 'sim_failed'
+  >(null);
 
   const isCaptured = Boolean(capturedFingerprint);
 
+  const errorMsg = errorKey
+    ? {
+        empty_payload: t.errEmptyScannerPayload,
+        bridge_unreachable: t.errUsbBridgeUnreachable,
+        sim_failed: t.errFpSimulationFailed,
+      }[errorKey]
+    : null;
+
+  const sourceBadgeLabel = capturedFingerprint
+    ? capturedFingerprint.sourceLabel === 'usb'
+      ? t.sourceUsbScanner
+      : capturedFingerprint.sourceLabel === 'upload'
+      ? t.sourceUploadedScan
+      : capturedFingerprint.sourceLabel === 'simulate'
+      ? t.sourceSimulatedScan
+      : capturedFingerprint.sourceLabel
+    : '';
+
   const handleUsbScan = async () => {
     if (!isUnlocked || isScanning) return;
-    setErrorMsg(null);
+    setErrorKey(null);
     setIsScanning(true);
     try {
       const result = await captureFromUsbSdk(sdkUrl);
       if (!result.imageBase64 && !result.rawTemplateData) {
-        throw new Error('Scanner returned an empty payload.');
+        setErrorKey('empty_payload');
+        return;
       }
       onCapture({
         imageBase64: result.imageBase64,
         rawTemplateData: result.rawTemplateData,
-        sourceLabel: 'USB Optical Scanner',
+        sourceLabel: 'usb',
       });
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Local USB fingerprint bridge unreachable.'
-      );
+    } catch {
+      setErrorKey('bridge_unreachable');
     } finally {
       setIsScanning(false);
     }
@@ -70,13 +89,13 @@ export function BiometricFingerprintStep({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !isUnlocked) return;
-    setErrorMsg(null);
+    setErrorKey(null);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         onCapture({
           imageBase64: reader.result,
-          sourceLabel: `Uploaded Scan (${file.name})`,
+          sourceLabel: 'upload',
         });
       }
     };
@@ -86,7 +105,7 @@ export function BiometricFingerprintStep({
 
   const handleSimulatedScan = async () => {
     if (!isUnlocked || isScanning) return;
-    setErrorMsg(null);
+    setErrorKey(null);
     setIsScanning(true);
     try {
       const cap = await kioskApi.simulateScannerCapture(
@@ -95,12 +114,10 @@ export function BiometricFingerprintStep({
       onCapture({
         imageBase64: cap.image_base64,
         rawTemplateData: cap.raw_template_data,
-        sourceLabel: `Simulated Scan (${simSeed.trim() || '00064164'})`,
+        sourceLabel: 'simulate',
       });
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Fingerprint simulation failed.'
-      );
+    } catch {
+      setErrorKey('sim_failed');
     } finally {
       setIsScanning(false);
     }
@@ -146,10 +163,10 @@ export function BiometricFingerprintStep({
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Step 2 of 2
+              {t.step2Of2}
             </p>
             <h2 className="text-base font-bold text-[#142D52]">
-              Fingerprint Scan
+              {t.fingerprintScanTitle}
             </h2>
           </div>
         </div>
@@ -159,11 +176,15 @@ export function BiometricFingerprintStep({
             !isUnlocked
               ? 'bg-slate-200 text-slate-600'
               : isCaptured
-              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-              : 'bg-[#EAF0F8] text-[#142D52] border border-[#D2E1F1]'
+              ? 'border border-emerald-200 bg-emerald-100 text-emerald-800'
+              : 'border border-[#D2E1F1] bg-[#EAF0F8] text-[#142D52]'
           }`}
         >
-          {!isUnlocked ? 'Locked' : isCaptured ? 'Captured' : 'Ready'}
+          {!isUnlocked
+            ? t.statusLocked
+            : isCaptured
+            ? t.statusCaptured
+            : t.statusReady}
         </span>
       </div>
 
@@ -175,10 +196,10 @@ export function BiometricFingerprintStep({
               <Lock className="h-7 w-7 text-slate-400" />
             </div>
             <p className="text-sm font-semibold text-slate-200">
-              Complete Step 1 First
+              {t.completeStep1First}
             </p>
             <p className="mt-1 max-w-xs text-xs text-slate-400">
-              Capture your face frame on the left to unlock the fingerprint sensor.
+              {t.completeStep1Desc}
             </p>
           </div>
         )}
@@ -199,10 +220,10 @@ export function BiometricFingerprintStep({
               )}
             </div>
             <p className="text-sm font-semibold text-white">
-              {isScanning ? 'Reading Fingerprint Sensor...' : 'Sensor Ready'}
+              {isScanning ? t.readingSensor : t.sensorReady}
             </p>
             <p className="mt-1 max-w-xs text-xs text-slate-400">
-              Place your enrolled finger firmly on the USB scanner or upload a scan.
+              {t.sensorReadyDesc}
             </p>
           </div>
         )}
@@ -210,14 +231,12 @@ export function BiometricFingerprintStep({
         {isUnlocked && isCaptured && capturedFingerprint && (
           <div className="flex flex-col items-center">
             {capturedFingerprint.imageBase64 ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={capturedFingerprint.imageBase64}
-                  alt="Captured fingerprint ridge scan"
-                  className="mb-3 h-32 w-28 rounded-lg border-2 border-emerald-400 bg-white object-contain p-1 shadow"
-                />
-              </>
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={capturedFingerprint.imageBase64}
+                alt={sourceBadgeLabel}
+                className="mb-3 h-32 w-28 rounded-lg border-2 border-emerald-400 bg-white object-contain p-1 shadow"
+              />
             ) : (
               <div className="mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
                 <CheckCircle2 className="h-10 w-10" />
@@ -225,7 +244,7 @@ export function BiometricFingerprintStep({
             )}
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {capturedFingerprint.sourceLabel}
+              {sourceBadgeLabel}
             </span>
           </div>
         )}
@@ -249,7 +268,7 @@ export function BiometricFingerprintStep({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#142D52] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F2341] disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               <Usb className="h-4 w-4" />
-              Scan USB Sensor
+              {t.scanSensor}
             </button>
             <button
               type="button"
@@ -258,20 +277,20 @@ export function BiometricFingerprintStep({
               className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D2E1F1] bg-[#EAF0F8] px-3.5 py-2.5 text-xs font-semibold text-[#142D52] transition hover:bg-[#D7E5F3] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload
+              {t.upload}
             </button>
           </>
         ) : (
           <button
             type="button"
             onClick={() => {
-              setErrorMsg(null);
+              setErrorKey(null);
               onReset();
             }}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#142D52] transition hover:bg-slate-50"
           >
             <RefreshCw className="h-4 w-4" />
-            Rescan Fingerprint
+            {t.rescanFingerprint}
           </button>
         )}
       </div>
@@ -284,7 +303,7 @@ export function BiometricFingerprintStep({
               htmlFor="usb-sdk-url"
               className="shrink-0 text-[11px] font-semibold text-slate-500"
             >
-              SDK Bridge:
+              {t.sensorBridgeLabel}
             </label>
             <input
               id="usb-sdk-url"
@@ -299,7 +318,7 @@ export function BiometricFingerprintStep({
             <div className="flex items-center gap-2 border-t border-slate-200 pt-2">
               <input
                 type="text"
-                placeholder="Dev Employee ID seed (e.g. 00064164)"
+                placeholder={t.devSeedPlaceholder}
                 value={simSeed}
                 onChange={(e) => setSimSeed(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-[#142D52] focus:outline-none"
@@ -311,7 +330,7 @@ export function BiometricFingerprintStep({
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900 disabled:opacity-50"
               >
                 <Cpu className="h-3.5 w-3.5" />
-                Simulate
+                {t.simulate}
               </button>
             </div>
           )}

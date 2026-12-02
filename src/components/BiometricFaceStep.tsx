@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   Upload,
 } from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface BiometricFaceStepProps {
   capturedFaceBase64: string | null;
@@ -20,6 +21,8 @@ export function BiometricFaceStep({
   onCapture,
   onReset,
 }: BiometricFaceStepProps) {
+  const { t } = useLanguage();
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -28,7 +31,26 @@ export function BiometricFaceStep({
   const [cameraState, setCameraState] = useState<
     'idle' | 'requesting' | 'active' | 'error'
   >('idle');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<
+    | null
+    | 'api_unavailable'
+    | 'permission_denied'
+    | 'no_webcam'
+    | 'unable_to_start'
+    | 'too_dark'
+    | 'overexposed'
+  >(null);
+
+  const resolvedErrorMsg = errorKey
+    ? {
+        api_unavailable: t.errCameraApiUnavailable,
+        permission_denied: t.errCameraPermissionDenied,
+        no_webcam: t.errNoWebcam,
+        unable_to_start: t.errUnableToStartCamera,
+        too_dark: t.errTooDark,
+        overexposed: t.errOverexposed,
+      }[errorKey]
+    : null;
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -47,13 +69,11 @@ export function BiometricFaceStep({
   }, [stopCamera]);
 
   const startCamera = async () => {
-    setErrorMsg(null);
+    setErrorKey(null);
     setCameraState('requesting');
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setErrorMsg(
-        'Camera API unavailable in this browser context. You can upload a photo instead.'
-      );
+      setErrorKey('api_unavailable');
       setCameraState('error');
       return;
     }
@@ -76,13 +96,13 @@ export function BiometricFaceStep({
         await videoRef.current.play().catch(() => {});
       }
     } catch (err: unknown) {
-      const obj = err as { name?: string; message?: string };
+      const obj = err as { name?: string };
       if (obj.name === 'NotAllowedError' || obj.name === 'PermissionDeniedError') {
-        setErrorMsg('Camera permission denied. Allow camera access or upload an image.');
+        setErrorKey('permission_denied');
       } else if (obj.name === 'NotFoundError' || obj.name === 'DevicesNotFoundError') {
-        setErrorMsg('No webcam detected on this kiosk. You can upload a face photo.');
+        setErrorKey('no_webcam');
       } else {
-        setErrorMsg(obj.message || 'Unable to start camera.');
+        setErrorKey('unable_to_start');
       }
       setCameraState('error');
     }
@@ -100,7 +120,6 @@ export function BiometricFaceStep({
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Quick brightness sanity check
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     let total = 0;
     const step = 4 * 10;
@@ -110,18 +129,18 @@ export function BiometricFaceStep({
     const avgBrightness = total / (imgData.data.length / step);
 
     if (avgBrightness < 22) {
-      setErrorMsg('Lighting is too dark. Move to brighter light and capture again.');
+      setErrorKey('too_dark');
       return;
     }
     if (avgBrightness > 245) {
-      setErrorMsg('Frame is overexposed. Adjust lighting and capture again.');
+      setErrorKey('overexposed');
       return;
     }
 
     const imageBase64 = canvas.toDataURL('image/jpeg', 0.92);
     stopCamera();
     setCameraState('idle');
-    setErrorMsg(null);
+    setErrorKey(null);
     onCapture(imageBase64);
   };
 
@@ -133,7 +152,7 @@ export function BiometricFaceStep({
       if (typeof reader.result === 'string') {
         stopCamera();
         setCameraState('idle');
-        setErrorMsg(null);
+        setErrorKey(null);
         onCapture(reader.result);
       }
     };
@@ -142,7 +161,7 @@ export function BiometricFaceStep({
   };
 
   const handleRetake = () => {
-    setErrorMsg(null);
+    setErrorKey(null);
     onReset();
     void startCamera();
   };
@@ -184,26 +203,28 @@ export function BiometricFaceStep({
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Step 1 of 2
+              {t.step1Of2}
             </p>
-            <h2 className="text-base font-bold text-[#142D52]">Face Scan</h2>
+            <h2 className="text-base font-bold text-[#142D52]">
+              {t.faceScanTitle}
+            </h2>
           </div>
         </div>
 
         <span
           className={`rounded-full px-3 py-1 text-xs font-semibold ${
             isCaptured
-              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+              ? 'border border-emerald-200 bg-emerald-100 text-emerald-800'
               : cameraState === 'active'
-              ? 'bg-[#EAF0F8] text-[#142D52] border border-[#D2E1F1]'
+              ? 'border border-[#D2E1F1] bg-[#EAF0F8] text-[#142D52]'
               : 'bg-slate-100 text-slate-600'
           }`}
         >
           {isCaptured
-            ? 'Captured'
+            ? t.statusCaptured
             : cameraState === 'active'
-            ? 'Camera Active'
-            : 'Pending'}
+            ? t.statusCameraActive
+            : t.statusPending}
         </span>
       </div>
 
@@ -223,7 +244,7 @@ export function BiometricFaceStep({
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <div className="h-52 w-40 rounded-full border-2 border-dashed border-white/85 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]" />
             <span className="mt-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white">
-              Center face inside the oval
+              {t.alignFaceHint}
             </span>
           </div>
         )}
@@ -233,12 +254,12 @@ export function BiometricFaceStep({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={capturedFaceBase64}
-              alt="Captured employee face"
+              alt={t.faceFrameReady}
               className="h-full w-full object-cover"
             />
             <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-emerald-600/95 px-3 py-1 text-xs font-semibold text-white shadow">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Face Frame Ready
+              {t.faceFrameReady}
             </div>
           </>
         )}
@@ -248,9 +269,9 @@ export function BiometricFaceStep({
             <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-800">
               <Camera className="h-7 w-7 text-slate-200" />
             </div>
-            <p className="text-sm font-semibold text-white">Camera Ready</p>
+            <p className="text-sm font-semibold text-white">{t.cameraReadyTitle}</p>
             <p className="mt-1 max-w-xs text-xs text-slate-400">
-              Click &quot;Start Camera&quot; and look straight ahead to capture your face.
+              {t.cameraReadyDesc}
             </p>
           </div>
         )}
@@ -258,22 +279,22 @@ export function BiometricFaceStep({
         {!isCaptured && cameraState === 'requesting' && (
           <div className="flex flex-col items-center p-6 text-center text-slate-200">
             <RefreshCw className="mb-3 h-7 w-7 animate-spin text-sky-400" />
-            <p className="text-xs font-medium">Requesting webcam permission...</p>
+            <p className="text-xs font-medium">{t.requestingCamera}</p>
           </div>
         )}
 
         {!isCaptured && cameraState === 'error' && (
           <div className="flex flex-col items-center p-6 text-center text-rose-200">
             <AlertTriangle className="mb-2 h-8 w-8 text-rose-400" />
-            <p className="text-xs font-medium">{errorMsg}</p>
+            <p className="text-xs font-medium">{resolvedErrorMsg}</p>
           </div>
         )}
       </div>
 
-      {errorMsg && cameraState !== 'error' && (
+      {resolvedErrorMsg && cameraState !== 'error' && (
         <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-rose-600">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          {errorMsg}
+          {resolvedErrorMsg}
         </p>
       )}
 
@@ -286,7 +307,7 @@ export function BiometricFaceStep({
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#142D52] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F2341]"
           >
             <Camera className="h-4 w-4" />
-            Start Camera
+            {t.startCamera}
           </button>
         )}
 
@@ -297,7 +318,7 @@ export function BiometricFaceStep({
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
           >
             <CheckCircle2 className="h-4 w-4" />
-            Capture Face
+            {t.captureFace}
           </button>
         )}
 
@@ -308,18 +329,18 @@ export function BiometricFaceStep({
             className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#142D52] transition hover:bg-slate-50"
           >
             <RefreshCw className="h-4 w-4" />
-            Retake Face
+            {t.retakeFace}
           </button>
         )}
 
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          title="Upload face photo fallback"
+          title={t.upload}
           className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D2E1F1] bg-[#EAF0F8] px-3.5 py-2.5 text-xs font-semibold text-[#142D52] transition hover:bg-[#D7E5F3]"
         >
           <Upload className="h-3.5 w-3.5" />
-          Upload
+          {t.upload}
         </button>
       </div>
     </section>

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { EmployeeSessionProvider } from '@/context/EmployeeSessionContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Smile Score - Employee Kiosk Portal',
+  title: 'ஸ்மைல் ஸ்கோர் - பணியாளர் கியோஸ்க்',
   description:
     'Dual-biometric Face + Fingerprint check-in and Smile Score emotion kiosk',
 };
@@ -25,9 +26,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="ta" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-white text-[#142D52]">
-        <EmployeeSessionProvider>{children}</EmployeeSessionProvider>
+        <LanguageProvider>
+          <EmployeeSessionProvider>{children}</EmployeeSessionProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

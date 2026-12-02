@@ -13,16 +13,18 @@ import {
 } from 'lucide-react';
 import { KioskHeader } from '@/components/KioskHeader';
 import { useEmployeeSession } from '@/context/EmployeeSessionContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { translateEmotionName } from '@/i18n/translations';
 import { kioskApi } from '@/lib/api';
 
 const COUNTDOWN_SECONDS = 5;
 
-function formatLocalTime(isoStr: string): string {
+function formatLocalTime(isoStr: string, locale: string): string {
   const normalized =
     isoStr.endsWith('Z') || isoStr.includes('+') ? isoStr : `${isoStr}Z`;
   const dt = new Date(normalized);
   if (Number.isNaN(dt.getTime())) return isoStr;
-  return dt.toLocaleTimeString([], {
+  return dt.toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -32,6 +34,7 @@ function formatLocalTime(isoStr: string): string {
 export default function ThankYouPage() {
   const router = useRouter();
   const { session, isHydrated, clearSession } = useEmployeeSession();
+  const { locale, t } = useLanguage();
 
   const [secondsLeft, setSecondsLeft] = useState(COUNTDOWN_SECONDS);
   const [todayCheckins, setTodayCheckins] = useState<number | null>(null);
@@ -84,7 +87,7 @@ export default function ThankYouPage() {
       <div className="flex min-h-screen flex-col items-center justify-center bg-white text-[#142D52]">
         <RefreshCw className="mb-3 h-7 w-7 animate-spin text-[#142D52]" />
         <p className="text-sm font-medium text-slate-500">
-          Returning to biometric check-in...
+          {t.returningToLogin}
         </p>
       </div>
     );
@@ -110,21 +113,19 @@ export default function ThankYouPage() {
           </div>
 
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-            Check-In &amp; Mood Recorded
+            {t.checkinMoodRecordedBadge}
           </span>
 
           <h1 className="mt-3 text-2xl font-extrabold text-[#142D52] sm:text-3xl">
-            Thank You, {session.employee.full_name}!
+            {t.thankYouPrefix} {session.employee.full_name}!
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Have a safe, productive, and positive shift today.
-          </p>
+          <p className="mt-1 text-sm text-slate-500">{t.haveGreatShift}</p>
 
           {/* Employee Meta */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-slate-600">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF0F8] px-3 py-1 text-[#142D52]">
               <IdCard className="h-3.5 w-3.5" />
-              ID: {session.employee.employee_id}
+              {t.employeeIdLabel} {session.employee.employee_id}
             </span>
             {(session.employee.factory_name ||
               session.employee.department_name) && (
@@ -139,8 +140,8 @@ export default function ThankYouPage() {
               </span>
             )}
             {todayCheckins !== null && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-emerald-700 border border-emerald-200">
-                Today&apos;s Check-Ins: {todayCheckins}
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-700">
+                {t.todayCheckinsLabel} {todayCheckins}
               </span>
             )}
           </div>
@@ -150,13 +151,14 @@ export default function ThankYouPage() {
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700">
                 <Clock className="h-4 w-4" />
-                Attendance Marked
+                {t.attendanceMarkedTitle}
               </div>
               <p className="mt-2 text-lg font-extrabold text-[#142D52]">
-                {formatLocalTime(session.checkInAt)}
+                {formatLocalTime(session.checkInAt, locale)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Face {(session.faceConfidence * 100).toFixed(0)}% &bull; Finger{' '}
+                {t.faceShort} {(session.faceConfidence * 100).toFixed(0)}% &bull;{' '}
+                {t.fingerShort}{' '}
                 {(session.fingerprintConfidence * 100).toFixed(0)}%
               </p>
             </div>
@@ -164,15 +166,18 @@ export default function ThankYouPage() {
             <div className="rounded-2xl border border-[#D2E1F1] bg-[#EAF0F8]/70 p-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#142D52]">
                 <Smile className="h-4 w-4" />
-                Smile Score Recorded
+                {t.smileScoreRecordedTitle}
               </div>
               <p className="mt-2 text-lg font-extrabold text-[#142D52]">
                 {smileScore !== undefined
                   ? `${smileScore.toFixed(1)}%`
-                  : 'Recorded'}
+                  : t.recordedFallback}
               </p>
-              <p className="mt-0.5 text-xs capitalize text-slate-600">
-                Mood: {dominantEmotion || 'verified'}
+              <p className="mt-0.5 text-xs text-slate-600">
+                {t.moodLabel}{' '}
+                {dominantEmotion
+                  ? translateEmotionName(dominantEmotion, t)
+                  : t.recordedFallback}
               </p>
             </div>
           </div>
@@ -203,17 +208,18 @@ export default function ThankYouPage() {
                     className="transition-all duration-700 ease-linear"
                   />
                 </svg>
-                <span className="absolute text-base font-extrabold text-[#142D52]">
-                  {secondsLeft}s
+                <span className="absolute text-sm font-extrabold text-[#142D52]">
+                  {secondsLeft}
+                  {t.secondsUnitShort}
                 </span>
               </div>
               <div className="text-left">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Auto Reset
+                  {t.autoResetLabel}
                 </p>
                 <p className="text-sm font-semibold text-[#142D52]">
-                  Returning to login screen in {secondsLeft} second
-                  {secondsLeft === 1 ? '' : 's'}...
+                  {t.returningInPrefix} {secondsLeft}{' '}
+                  {secondsLeft === 1 ? t.secondsSingular : t.secondsPlural}...
                 </p>
               </div>
             </div>
@@ -224,7 +230,7 @@ export default function ThankYouPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#142D52] px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0F2341] sm:w-auto sm:min-w-[260px]"
             >
               <LogOut className="h-4 w-4" />
-              Done / Next Employee
+              {t.doneNextEmployee}
             </button>
           </div>
         </div>

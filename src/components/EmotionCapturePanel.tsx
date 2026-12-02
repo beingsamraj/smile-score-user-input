@@ -15,6 +15,11 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { kioskApi, KIOSK_DEVICE_ID } from '@/lib/api';
+import { useLanguage } from '@/context/LanguageContext';
+import {
+  translateBackendError,
+  translateEmotionName,
+} from '@/i18n/translations';
 import { EmotionPreviewResponse, SubmitEmotionResponse } from '@/types/kiosk';
 
 interface EmotionCapturePanelProps {
@@ -23,49 +28,51 @@ interface EmotionCapturePanelProps {
   onSessionExpired: () => void;
 }
 
-const MOOD_TILES = [
-  {
-    id: 'happy',
-    label: 'Happy',
-    sublabel: 'Positive & energized',
-    icon: Smile,
-    activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-900',
-  },
-  {
-    id: 'neutral',
-    label: 'Neutral',
-    sublabel: 'Steady & calm',
-    icon: Meh,
-    activeClass: 'border-[#142D52] bg-[#EAF0F8] text-[#142D52]',
-  },
-  {
-    id: 'surprised',
-    label: 'Surprised',
-    sublabel: 'Alert & upbeat',
-    icon: Sparkles,
-    activeClass: 'border-sky-500 bg-sky-50 text-sky-900',
-  },
-  {
-    id: 'tired',
-    label: 'Tired',
-    sublabel: 'Low energy today',
-    icon: BatteryLow,
-    activeClass: 'border-amber-500 bg-amber-50 text-amber-900',
-  },
-  {
-    id: 'stressed',
-    label: 'Stressed',
-    sublabel: 'Feeling pressured',
-    icon: Frown,
-    activeClass: 'border-rose-500 bg-rose-50 text-rose-900',
-  },
-] as const;
-
 export function EmotionCapturePanel({
   accessToken,
   onSubmitted,
   onSessionExpired,
 }: EmotionCapturePanelProps) {
+  const { t } = useLanguage();
+
+  const moodTiles = [
+    {
+      id: 'happy',
+      label: t.moodHappy,
+      sublabel: t.moodHappySub,
+      icon: Smile,
+      activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-900',
+    },
+    {
+      id: 'neutral',
+      label: t.moodNeutral,
+      sublabel: t.moodNeutralSub,
+      icon: Meh,
+      activeClass: 'border-[#142D52] bg-[#EAF0F8] text-[#142D52]',
+    },
+    {
+      id: 'surprised',
+      label: t.moodSurprised,
+      sublabel: t.moodSurprisedSub,
+      icon: Sparkles,
+      activeClass: 'border-sky-500 bg-sky-50 text-sky-900',
+    },
+    {
+      id: 'tired',
+      label: t.moodTired,
+      sublabel: t.moodTiredSub,
+      icon: BatteryLow,
+      activeClass: 'border-amber-500 bg-amber-50 text-amber-900',
+    },
+    {
+      id: 'stressed',
+      label: t.moodStressed,
+      sublabel: t.moodStressedSub,
+      icon: Frown,
+      activeClass: 'border-rose-500 bg-rose-50 text-rose-900',
+    },
+  ] as const;
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,11 +88,15 @@ export function EmotionCapturePanel({
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rawErrorMsg, setRawErrorMsg] = useState<string | null>(null);
+
+  const errorMsg = rawErrorMsg
+    ? translateBackendError(rawErrorMsg, t, t.errGenericEmotion)
+    : null;
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
     if (videoRef.current) {
@@ -100,11 +111,10 @@ export function EmotionCapturePanel({
   }, [stopCamera]);
 
   const startCamera = async () => {
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setCameraState('requesting');
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setErrorMsg('Camera API unavailable. Upload a photo or choose a mood tile.');
       setCameraState('error');
       return;
     }
@@ -126,29 +136,25 @@ export function EmotionCapturePanel({
         videoRef.current.srcObject = mediaStream;
         await videoRef.current.play().catch(() => {});
       }
-    } catch (err: unknown) {
-      const obj = err as { message?: string };
-      setErrorMsg(
-        obj.message || 'Unable to access camera. You can still select a mood tile.'
-      );
+    } catch {
       setCameraState('error');
     }
   };
 
   const runPreviewAnalysis = async (imageBase64: string) => {
     setIsAnalyzing(true);
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     try {
       const res = await kioskApi.analyzeSmilePreview(accessToken, imageBase64);
       setPreview(res);
       setSelectedMood((prev) => prev || res.dominant_emotion);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Smile analysis failed.';
+      const msg = err instanceof Error ? err.message : t.errGenericEmotion;
       if (msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('session')) {
         onSessionExpired();
         return;
       }
-      setErrorMsg(msg);
+      setRawErrorMsg(msg);
       setPreview(null);
     } finally {
       setIsAnalyzing(false);
@@ -193,13 +199,13 @@ export function EmotionCapturePanel({
   const handleRetake = () => {
     setCapturedImage(null);
     setPreview(null);
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     void startCamera();
   };
 
   const handleSubmit = async () => {
     if ((!capturedImage && !selectedMood) || isSubmitting) return;
-    setErrorMsg(null);
+    setRawErrorMsg(null);
     setIsSubmitting(true);
 
     try {
@@ -213,13 +219,12 @@ export function EmotionCapturePanel({
       stopCamera();
       onSubmitted(res);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Failed to save emotion check-in.';
+      const msg = err instanceof Error ? err.message : t.errGenericEmotion;
       if (msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('session')) {
         onSessionExpired();
         return;
       }
-      setErrorMsg(msg);
+      setRawErrorMsg(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -243,16 +248,16 @@ export function EmotionCapturePanel({
         <div className="mb-4 flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              OpenCV Smile Engine
+              {t.smileEngineLabel}
             </p>
             <h2 className="text-base font-bold text-[#142D52]">
-              Live Smile Score Scan
+              {t.liveSmileScanTitle}
             </h2>
           </div>
 
           {preview && (
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-              {preview.smile_score.toFixed(1)}% Smile Score
+              {preview.smile_score.toFixed(1)}% {t.smileScoreSuffix}
             </span>
           )}
         </div>
@@ -271,7 +276,7 @@ export function EmotionCapturePanel({
           {!capturedImage && cameraState === 'active' && (
             <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
               <span className="rounded-full bg-black/65 px-3 py-1 text-xs font-medium text-white">
-                Give a natural smile and press &quot;Capture Smile Score&quot;
+                {t.smileCaptureHint}
               </span>
             </div>
           )}
@@ -281,28 +286,28 @@ export function EmotionCapturePanel({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={capturedImage}
-                alt="Captured smile scan"
+                alt={t.liveSmileScanTitle}
                 className="h-full w-full object-cover"
               />
               {isAnalyzing && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/80 text-white">
                   <RefreshCw className="mb-2 h-8 w-8 animate-spin text-sky-400" />
-                  <p className="text-xs font-semibold">Measuring Smile Score...</p>
+                  <p className="text-xs font-semibold">{t.measuringSmile}</p>
                 </div>
               )}
               {!isAnalyzing && preview && (
                 <div className="absolute inset-x-3 bottom-3 flex items-center justify-between rounded-xl bg-slate-900/90 px-3.5 py-2.5 text-white backdrop-blur-xs">
                   <div>
                     <p className="text-[11px] uppercase tracking-wider text-slate-300">
-                      Detected Mood
+                      {t.detectedMoodLabel}
                     </p>
-                    <p className="text-sm font-bold capitalize">
-                      {preview.dominant_emotion}
+                    <p className="text-sm font-bold">
+                      {translateEmotionName(preview.dominant_emotion, t)}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-[11px] uppercase tracking-wider text-slate-300">
-                      Smile Score
+                      {t.smileScoreLabel}
                     </p>
                     <p className="text-lg font-extrabold text-emerald-400">
                       {preview.smile_score.toFixed(1)}%
@@ -319,11 +324,10 @@ export function EmotionCapturePanel({
                 <Smile className="h-7 w-7 text-sky-300" />
               </div>
               <p className="text-sm font-semibold text-white">
-                Ready for Smile Check-In
+                {t.readySmileTitle}
               </p>
               <p className="mt-1 max-w-xs text-xs text-slate-400">
-                Start your camera for an instant Smile Score reading, or select your
-                mood on the right.
+                {t.readySmileDesc}
               </p>
             </div>
           )}
@@ -331,7 +335,7 @@ export function EmotionCapturePanel({
           {!capturedImage && cameraState === 'requesting' && (
             <div className="flex flex-col items-center p-6 text-slate-200">
               <RefreshCw className="mb-2 h-7 w-7 animate-spin text-sky-400" />
-              <p className="text-xs font-medium">Opening camera...</p>
+              <p className="text-xs font-medium">{t.openingCamera}</p>
             </div>
           )}
 
@@ -339,7 +343,7 @@ export function EmotionCapturePanel({
             <div className="flex flex-col items-center p-6 text-center text-amber-200">
               <AlertTriangle className="mb-2 h-8 w-8 text-amber-400" />
               <p className="text-xs font-medium">
-                Camera unavailable. Upload a photo or choose a mood tile.
+                {t.cameraUnavailableMoodHint}
               </p>
             </div>
           )}
@@ -353,7 +357,7 @@ export function EmotionCapturePanel({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#142D52] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F2341]"
             >
               <Camera className="h-4 w-4" />
-              Start Smile Camera
+              {t.startSmileCamera}
             </button>
           )}
 
@@ -364,7 +368,7 @@ export function EmotionCapturePanel({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
             >
               <CheckCircle2 className="h-4 w-4" />
-              Capture Smile Score
+              {t.captureSmileScore}
             </button>
           )}
 
@@ -375,7 +379,7 @@ export function EmotionCapturePanel({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#142D52] transition hover:bg-slate-50"
             >
               <RefreshCw className="h-4 w-4" />
-              Retake Scan
+              {t.retakeScan}
             </button>
           )}
 
@@ -385,7 +389,7 @@ export function EmotionCapturePanel({
             className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D2E1F1] bg-[#EAF0F8] px-3.5 py-2.5 text-xs font-semibold text-[#142D52] transition hover:bg-[#D7E5F3]"
           >
             <Upload className="h-3.5 w-3.5" />
-            Upload
+            {t.upload}
           </button>
         </div>
       </section>
@@ -395,18 +399,18 @@ export function EmotionCapturePanel({
         <div>
           <div className="mb-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Self Check-In
+              {t.selfCheckInLabel}
             </p>
             <h2 className="text-base font-bold text-[#142D52]">
-              How are you feeling today?
+              {t.howFeelingHeading}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Confirm or choose the mood tile that best reflects your shift start.
+              {t.howFeelingSubheading}
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {MOOD_TILES.map((tile) => {
+            {moodTiles.map((tile) => {
               const Icon = tile.icon;
               const isSelected = selectedMood === tile.id;
               return (
@@ -414,7 +418,7 @@ export function EmotionCapturePanel({
                   key={tile.id}
                   type="button"
                   onClick={() => {
-                    setErrorMsg(null);
+                    setRawErrorMsg(null);
                     setSelectedMood(tile.id);
                   }}
                   className={`flex items-center gap-3 rounded-xl border-2 p-3 text-left transition ${
@@ -444,7 +448,7 @@ export function EmotionCapturePanel({
               htmlFor="shift-notes"
               className="mb-1.5 block text-xs font-semibold text-slate-600"
             >
-              Shift Note (Optional)
+              {t.shiftNoteLabel}
             </label>
             <textarea
               id="shift-notes"
@@ -452,7 +456,7 @@ export function EmotionCapturePanel({
               maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Anything you'd like to share with HR or your supervisor?"
+              placeholder={t.shiftNotePlaceholder}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-[#142D52] placeholder:text-slate-400 focus:border-[#142D52] focus:bg-white focus:outline-none"
             />
           </div>
@@ -478,11 +482,11 @@ export function EmotionCapturePanel({
             {isSubmitting ? (
               <>
                 <RefreshCw className="h-4 w-4 animate-spin" />
-                Recording Mood...
+                {t.recordingMood}
               </>
             ) : (
               <>
-                Submit Mood &amp; Finish
+                {t.submitMoodFinish}
                 <ArrowRight className="h-4 w-4" />
               </>
             )}
