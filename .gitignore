@@ -34,6 +34,15 @@ yarn-error.log*
 .env*.local
 .env
 !.env.example
+backend/.env
+!backend/.env.example
+
+# python backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
 
 # vercel
 .vercel
