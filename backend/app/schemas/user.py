@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Dict
 from pydantic import BaseModel, Field
 
 
@@ -50,3 +50,35 @@ class KioskScannerSimulateResponse(BaseModel):
     quality_score: float
     finger_index: int
     finger_name: str
+
+
+class KioskAnalyzePreviewRequest(BaseModel):
+    image_base64: str = Field(..., min_length=10)
+
+
+class KioskAnalyzePreviewResponse(BaseModel):
+    face_detected: bool
+    smile_score: float
+    confidence: float
+    dominant_emotion: str
+    emotion_breakdown: Dict[str, float]
+
+
+class KioskSubmitEmotionRequest(BaseModel):
+    image_base64: Optional[str] = None
+    dominant_emotion: Optional[str] = None
+    smile_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    notes: Optional[str] = Field(default=None, max_length=500)
+    device_id: Optional[str] = "KIOSK-GATE-01"
+
+
+class KioskSubmitEmotionResponse(BaseModel):
+    id: str
+    employee_id: str
+    employee_name: str
+    smile_score: float
+    confidence: float
+    dominant_emotion: str
+    status: str
+    timestamp: datetime
+    message: str

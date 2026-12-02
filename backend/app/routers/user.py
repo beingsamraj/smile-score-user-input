@@ -1,6 +1,7 @@
 import hashlib
+import json
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.security import create_access_token
 from app.database.session import get_db
+from app.routers.deps import get_current_employee
 from app.models.models import (
     Employee,
     Factory,
@@ -15,6 +17,7 @@ from app.models.models import (
     FaceTemplate,
     FingerprintRecord,
     AttendanceLog,
+    EmotionLog,
 )
 from app.schemas.user import (
     KioskBiometricLoginRequest,
@@ -22,7 +25,12 @@ from app.schemas.user import (
     KioskEmployeeProfile,
     KioskScannerSimulateRequest,
     KioskScannerSimulateResponse,
+    KioskAnalyzePreviewRequest,
+    KioskAnalyzePreviewResponse,
+    KioskSubmitEmotionRequest,
+    KioskSubmitEmotionResponse,
 )
+from app.services.emotion_engine import analyze_smile_from_image
 from app.services.face_engine import (
     decode_base64_image as decode_face_base64,
     detect_and_crop_face,
@@ -316,4 +324,160 @@ def simulate_scanner_capture(req: KioskScannerSimulateRequest):
         quality_score=0.94,
         finger_index=req.finger_index,
         finger_name=req.finger_name,
+    )
+
+
+DEFAULT_MOOD_SCORES: Dict[str, float] = {
+    "happy": 86.0,
+    "surprised": 74.0,
+    "neutral": 58.0,
+    "tired": 42.0,
+    "stressed": 35.0,
+    "sad": 32.0,
+    "angry": 28.0,
+}
+
+
+@router.post("/analyze-preview", response_model=KioskAnalyzePreviewResponse)
+def analyze_smile_preview(
+    req: KioskAnalyzePreviewRequest,
+    current_employee: Tuple[Employee, Dict[str, Any]] = Depends(get_current_employee),
+):
+    """
+    Analyze a live webcam frame via OpenCV Smile Engine without persisting to the database yet.
+    Requires an active Employee Session JWT.
+    """
+    ok, analysis = analyze_smile_from_image(req.image_base64)
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=analysis.get("message", "Unable to analyze camera frame."),
+        )
+
+    return KioskAnalyzePreviewResponse(
+        face_detected=bool(analysis["face_detected"]),
+        smile_score=float(analysis["smile_score"]),
+        confidence=float(analysis["confidence"]),
+        dominant_emotion=str(analysis["dominant_emotion"]),
+        emotion_breakdown=analysis["emotion_breakdown"],
+    )
+
+
+@router.post("/emotions", response_model=KioskSubmitEmotionResponse, status_code=status.HTTP_201_CREATED)
+def submit_employee_emotion(
+    req: KioskSubmitEmotionRequest,
+    current_employee: Tuple[Employee, Dict[str, Any]] = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+):
+    """
+    Record an authenticated employee's Smile Score & mood in shared emotion_logs.
+    Supports live camera image analysis, mood selection, or both combined.
+    """
+    emp, claims = current_employee
+    fac = (
+        db.query(Factory).filter(Factory.id == emp.factory_id).first()
+        if emp.factory_id
+        else None
+    )
+    dept = (
+        db.query(Department).filter(Department.id == emp.department_id).first()
+        if emp.department_id
+        else None
+    )
+
+    smile_score = req.smile_score
+    confidence: Optional[float] = None
+    dominant_emotion = req.dominant_emotion.strip().lower() if req.dominant_emotion else None
+    breakdown_dict: Optional[Dict[str, float]] = None
+    raw_analysis: Dict[str, Any] = {}
+
+    if req.image_base64:
+        ok, analysis = analyze_smile_from_image(req.image_base64)
+        if not ok:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=analysis.get("message", "Invalid camera image."),
+            )
+        raw_analysis = analysis
+        if smile_score is None:
+            smile_score = float(analysis["smile_score"])
+        confidence = float(analysis["confidence"])
+        if not dominant_emotion:
+            dominant_emotion = str(analysis["dominant_emotion"]).lower()
+        breakdown_dict = analysis["emotion_breakdown"]
+
+    if not dominant_emotion and smile_score is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Capture a live Smile Score or select how you are feeling today.",
+        )
+
+    if not dominant_emotion:
+        dominant_emotion = "happy" if (smile_score or 0.0) >= 60.0 else "neutral"
+
+    if smile_score is None:
+        smile_score = DEFAULT_MOOD_SCORES.get(dominant_emotion, 60.0)
+
+    if confidence is None:
+        confidence = 0.90
+
+    if not breakdown_dict:
+        breakdown_dict = {
+            dominant_emotion: round(
+                min(1.0, smile_score / 100.0 if dominant_emotion == "happy" else 0.78),
+                3,
+            )
+        }
+
+    derived_status = (
+        "flagged"
+        if smile_score < 45.0 or dominant_emotion in ("sad", "angry", "stressed", "tired")
+        else "verified"
+    )
+
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    log = EmotionLog(
+        employee_uuid=emp.id,
+        employee_id=emp.employee_id,
+        employee_name=emp.full_name,
+        factory_id=fac.id if fac else None,
+        factory_name=fac.name if fac else None,
+        department_id=dept.id if dept else None,
+        department_name=dept.name if dept else emp.department,
+        smile_score=round(float(smile_score), 1),
+        confidence=round(float(confidence), 3),
+        dominant_emotion=dominant_emotion,
+        emotion_breakdown=json.dumps(breakdown_dict),
+        verification_method="kiosk",
+        device_id=(req.device_id or "KIOSK-GATE-01").strip(),
+        status=derived_status,
+        notes=req.notes.strip() if req.notes else None,
+        timestamp=now_utc,
+        raw_payload=json.dumps({
+            "source": "user_kiosk",
+            "attendance_log_id": claims.get("attendance_log_id"),
+            "device_id": req.device_id,
+            "analysis": raw_analysis,
+            "selected_emotion": req.dominant_emotion,
+        }),
+    )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+
+    logger.info(
+        f"Emotion logged for {emp.full_name} ({emp.employee_id}): "
+        f"{log.dominant_emotion} ({log.smile_score}%)"
+    )
+
+    return KioskSubmitEmotionResponse(
+        id=log.id,
+        employee_id=log.employee_id,
+        employee_name=log.employee_name,
+        smile_score=log.smile_score,
+        confidence=log.confidence,
+        dominant_emotion=log.dominant_emotion,
+        status=log.status,
+        timestamp=log.timestamp,
+        message=f"Recorded {log.dominant_emotion.capitalize()} ({log.smile_score}% Smile Score).",
     )
