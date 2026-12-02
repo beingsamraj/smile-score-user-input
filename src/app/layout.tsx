@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
+import { EmployeeSessionProvider } from '@/context/EmployeeSessionContext';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -13,8 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Smile Score - Employee Face Recognition',
-  description: 'Employee-facing camera-based face capture and verification',
+  title: 'Smile Score - Employee Kiosk Portal',
+  description:
+    'Dual-biometric Face + Fingerprint check-in and Smile Score emotion kiosk',
 };
 
 export default function RootLayout({
@@ -24,7 +26,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col bg-white text-[#142D52]">
+        <EmployeeSessionProvider>{children}</EmployeeSessionProvider>
+      </body>
     </html>
   );
 }

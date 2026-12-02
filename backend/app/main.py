@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.database.session import engine, SessionLocal
 from app.models import Base  # noqa: F401 - ensures ORM metadata is registered
+from app.routers import user
 
 
 @asynccontextmanager
@@ -80,3 +81,6 @@ def health_check():
         "journal_mode": journal_mode,
         "busy_timeout": busy_timeout,
     }
+
+
+app.include_router(user.router, prefix=settings.API_V1_STR)
