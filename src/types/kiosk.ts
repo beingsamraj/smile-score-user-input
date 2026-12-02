@@ -85,3 +85,11 @@ export interface FingerprintCapturePayload {
   rawTemplateData?: string;
   sourceLabel: string;
 }
+
+export interface KioskMeSummaryResponse {
+  employee_id: string;
+  full_name: string;
+  today_checkins: number;
+  latest_check_in_at?: string | null;
+  latest_smile_score?: number | null;
+}

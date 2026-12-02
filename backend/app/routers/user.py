@@ -29,6 +29,7 @@ from app.schemas.user import (
     KioskAnalyzePreviewResponse,
     KioskSubmitEmotionRequest,
     KioskSubmitEmotionResponse,
+    KioskMeSummaryResponse,
 )
 from app.services.emotion_engine import analyze_smile_from_image
 from app.services.face_engine import (
@@ -480,4 +481,44 @@ def submit_employee_emotion(
         status=log.status,
         timestamp=log.timestamp,
         message=f"Recorded {log.dominant_emotion.capitalize()} ({log.smile_score}% Smile Score).",
+    )
+
+
+@router.get("/me/summary", response_model=KioskMeSummaryResponse)
+def get_my_kiosk_summary(
+    current_employee: Tuple[Employee, Dict[str, Any]] = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+):
+    """Return today's check-in count and latest smile score for the active employee session."""
+    emp, _ = current_employee
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    day_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    today_checkins = (
+        db.query(AttendanceLog)
+        .filter(
+            AttendanceLog.employee_id == emp.employee_id,
+            AttendanceLog.check_in_at >= day_start,
+        )
+        .count()
+    )
+    latest_att = (
+        db.query(AttendanceLog)
+        .filter(AttendanceLog.employee_id == emp.employee_id)
+        .order_by(AttendanceLog.check_in_at.desc())
+        .first()
+    )
+    latest_emo = (
+        db.query(EmotionLog)
+        .filter(EmotionLog.employee_id == emp.employee_id)
+        .order_by(EmotionLog.timestamp.desc())
+        .first()
+    )
+
+    return KioskMeSummaryResponse(
+        employee_id=emp.employee_id,
+        full_name=emp.full_name,
+        today_checkins=today_checkins,
+        latest_check_in_at=latest_att.check_in_at if latest_att else None,
+        latest_smile_score=latest_emo.smile_score if latest_emo else None,
     )

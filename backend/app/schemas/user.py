@@ -82,3 +82,11 @@ class KioskSubmitEmotionResponse(BaseModel):
     status: str
     timestamp: datetime
     message: str
+
+
+class KioskMeSummaryResponse(BaseModel):
+    employee_id: str
+    full_name: str
+    today_checkins: int
+    latest_check_in_at: Optional[datetime] = None
+    latest_smile_score: Optional[float] = None

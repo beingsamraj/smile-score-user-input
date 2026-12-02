@@ -2,6 +2,7 @@ import {
   BiometricLoginRequest,
   BiometricLoginResponse,
   EmotionPreviewResponse,
+  KioskMeSummaryResponse,
   ScannerSimulateResponse,
   SubmitEmotionRequest,
   SubmitEmotionResponse,
@@ -101,6 +102,13 @@ export const kioskApi = {
         device_id: KIOSK_DEVICE_ID,
         ...payload,
       }),
+    });
+  },
+
+  getMySummary(token: string): Promise<KioskMeSummaryResponse> {
+    return requestJson<KioskMeSummaryResponse>('/user/me/summary', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
     });
   },
 };
